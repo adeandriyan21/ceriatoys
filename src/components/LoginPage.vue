@@ -1241,18 +1241,26 @@ onBeforeUnmount(() => {
 }
 
 /* Di sebagian browser/domain (mis. HTTPS Vercel) GIS merender tombol sebagai
-   <iframe> setinggi 44px dengan margin negatif, bukan div[role=button].
-   Mode itu ditandai class .is-iframe dari script, lalu iframe dipaksa memenuhi
-   seluruh lapisan agar tetap bisa diklik. Pada mode div[role=button], iframe
-   bantu GIS (0x0) dibiarkan apa adanya supaya tidak menutupi tombol. */
+   <iframe> (ukuran asli 402x44 dengan margin negatif), bukan div[role=button].
+   Catatan: Chrome tidak meneruskan klik ke iframe bila induknya opacity: 0,
+   jadi di mode ini lapisan diberi opacity 0.01 (tetap tak terlihat).
+   Isi iframe GIS punya offset 10px kiri dan 2px atas, lalu diskalakan agar
+   area klik tombol GIS menutupi seluruh tombol kaca 48px. Pada mode
+   div[role=button], iframe bantu GIS dibiarkan apa adanya. */
+.google-real-btn.is-iframe {
+  opacity: 0.01;
+}
+
 .google-real-btn.is-iframe :deep(iframe) {
   position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
+  top: -2px !important;
+  left: -10px !important;
+  width: calc(100% + 20px) !important;
+  height: calc(100% + 4px) !important;
   margin: 0 !important;
   border: 0 !important;
-  border-radius: 999px !important;
+  transform: scaleY(1.2);
+  transform-origin: top center;
 }
 
 .google-btn--visual {
