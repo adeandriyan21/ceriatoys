@@ -171,12 +171,24 @@ function handleGoogleCredential(response) {
 
 let googleResizeObserver = null
 let googleResizeTimer = 0
+let googleDetectTimer = 0
 let lastGoogleWidth = 0
+// GIS bisa merender tombol sebagai div[role=button] (mode DOM) atau <iframe> (mode iframe,
+// mis. di HTTPS Vercel). Penanda ini dipakai CSS agar lapisan klik selalu pas di kedua mode.
+const googleRenderMode = ref('')
 
 function googleButtonWidth() {
   const w = googleBtnEl.value?.clientWidth || 0
   // Lebar tombol resmi GIS: minimal 200px, maksimal 400px.
   return Math.min(400, Math.max(200, Math.round(w || 360)))
+}
+
+function detectGoogleRenderMode() {
+  const el = googleBtnEl.value
+  if (!el) return
+  if (el.querySelector('[role="button"]')) googleRenderMode.value = 'dom'
+  else if (el.querySelector('iframe')) googleRenderMode.value = 'iframe'
+  else googleRenderMode.value = ''
 }
 
 function renderRealGoogleButton() {
@@ -191,6 +203,11 @@ function renderRealGoogleButton() {
     logo_alignment: 'center',
     width: lastGoogleWidth,
   })
+  // Deteksi langsung, setelah frame berikutnya, dan setelah GIS selesai menukar markup.
+  detectGoogleRenderMode()
+  window.requestAnimationFrame(detectGoogleRenderMode)
+  window.clearTimeout(googleDetectTimer)
+  googleDetectTimer = window.setTimeout(detectGoogleRenderMode, 350)
 }
 
 async function initRealGoogle() {
@@ -286,6 +303,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
   window.clearTimeout(googleResizeTimer)
+  window.clearTimeout(googleDetectTimer)
   googleResizeObserver?.disconnect?.()
   googleResizeObserver = null
 })
@@ -442,7 +460,11 @@ onBeforeUnmount(() => {
               </span>
               <!-- Tombol resmi Google (GIS) tetap dirender di sini sebagai lapisan
                    transparan di atas tombol kaca agar klik/keyboard tetap memakai GIS asli. -->
-              <div ref="googleBtnEl" class="google-real-btn" :class="{ 'is-ready': googleReady }"></div>
+              <div
+                ref="googleBtnEl"
+                class="google-real-btn"
+                :class="{ 'is-ready': googleReady, 'is-iframe': googleRenderMode === 'iframe' }"
+              ></div>
             </div>
           </template>
           <template v-else>
@@ -1200,6 +1222,21 @@ onBeforeUnmount(() => {
   width: 100% !important;
   height: 100% !important;
   min-height: 48px;
+  border-radius: 999px !important;
+}
+
+/* Di sebagian browser/domain (mis. HTTPS Vercel) GIS merender tombol sebagai
+   <iframe> setinggi 44px dengan margin negatif, bukan div[role=button].
+   Mode itu ditandai class .is-iframe dari script, lalu iframe dipaksa memenuhi
+   seluruh lapisan agar tetap bisa diklik. Pada mode div[role=button], iframe
+   bantu GIS (0x0) dibiarkan apa adanya supaya tidak menutupi tombol. */
+.google-real-btn.is-iframe :deep(iframe) {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  margin: 0 !important;
+  border: 0 !important;
   border-radius: 999px !important;
 }
 
