@@ -4,6 +4,7 @@ import { useStore } from '../composables/useStore.js'
 import { ROLE_META } from '../data/initialData.js'
 import ToyArt from './ToyArt.vue'
 import GlassLensTabs from './GlassLensTabs.vue'
+import WaterDrops from './WaterDrops.vue'
 
 const { state, currentUser, cartCount, navigate, logout } = useStore()
 
@@ -40,6 +41,7 @@ function goHome() {
 <template>
   <header class="app-navbar">
     <div class="container app-nav-inner water-surface">
+      <WaterDrops :count="13" :seed="3" />
       <button class="brand" @click="goHome">
         <span class="brand-icon">
           <ToyArt type="blocks" :size="26" />

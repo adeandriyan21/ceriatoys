@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import WaterDrops from './WaterDrops.vue'
 
 /**
  * GlassLensTabs — a Vue port of the "GlassTabBar" liquid-glass idea:
@@ -653,6 +654,7 @@ onBeforeUnmount(() => {
         @pointercancel="onPointerCancel"
         @lostpointercapture="onLostCapture"
       >
+        <WaterDrops v-if="variant === 'dock'" :count="10" :seed="17" />
         <button
           v-for="(item, i) in items"
           :key="item.value"

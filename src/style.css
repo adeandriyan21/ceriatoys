@@ -753,79 +753,11 @@ textarea:focus-visible {
   }
 }
 
-/* ---------- Water surface (animated caustics on glass navbars) ---------- */
+/* ---------- Water surface hosts ----------
+   The glass navbars (.water-surface) get realistic water drops from the
+   WaterDrops.vue component, which sits above the host background (z-index: -1)
+   and below its content. This class only provides the positioning context. */
 
 .water-surface {
   position: relative;
-}
-
-.water-surface::before,
-.water-surface::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: -1;
-}
-
-/* Drifting caustic light pools, like sunlight bent through moving water. */
-.water-surface::before {
-  background:
-    radial-gradient(36% 120% at 12% 22%, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0) 68%),
-    radial-gradient(32% 110% at 40% 82%, rgba(160, 214, 255, 0.26) 0%, rgba(160, 214, 255, 0) 70%),
-    radial-gradient(34% 120% at 66% 24%, rgba(255, 208, 150, 0.3) 0%, rgba(255, 208, 150, 0) 70%),
-    radial-gradient(30% 100% at 90% 72%, rgba(176, 236, 214, 0.22) 0%, rgba(176, 236, 214, 0) 70%);
-  background-size: 220% 220%;
-  background-position: 0% 40%;
-  opacity: 0.85;
-  animation: water-drift 11s ease-in-out infinite alternate;
-}
-
-/* A slow specular sweep, like light gliding over a rippling surface. */
-.water-surface::after {
-  background: linear-gradient(
-    104deg,
-    transparent 22%,
-    rgba(255, 255, 255, 0.24) 44%,
-    rgba(255, 255, 255, 0.06) 52%,
-    transparent 72%
-  );
-  background-size: 260% 100%;
-  background-position: 130% 0;
-  opacity: 0.75;
-  animation: water-sheen 9.5s ease-in-out infinite;
-}
-
-@keyframes water-drift {
-  0% {
-    background-position: 0% 35%;
-  }
-  50% {
-    background-position: 55% 70%;
-  }
-  100% {
-    background-position: 100% 20%;
-  }
-}
-
-@keyframes water-sheen {
-  0%,
-  8% {
-    background-position: 135% 0;
-  }
-  60%,
-  100% {
-    background-position: -45% 0;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .water-surface::before,
-  .water-surface::after {
-    animation: none;
-  }
-  .water-surface::after {
-    opacity: 0;
-  }
 }

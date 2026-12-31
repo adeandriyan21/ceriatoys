@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { useStore } from '../composables/useStore.js'
 import ToyArt from './ToyArt.vue'
 import GlassLensTabs from './GlassLensTabs.vue'
+import WaterDrops from './WaterDrops.vue'
 
 const { state, currentUser, cartCount, navigate, openLogin, logout, showToast, claimPromo } = useStore()
 const mobileOpen = ref(false)
@@ -58,6 +59,7 @@ async function copyTopPromo() {
 
     <header class="landing-navbar">
       <div class="container nav-inner water-surface">
+        <WaterDrops :count="13" :seed="7" />
         <button class="brand" @click="go('landing-1')">
           <span class="brand-badge">
             <ToyArt type="rocket" :size="24" />
@@ -135,6 +137,7 @@ async function copyTopPromo() {
       </div>
 
       <div v-if="mobileOpen" class="mobile-drawer water-surface">
+        <WaterDrops variant="panel" :count="9" :seed="11" />
         <div class="container mobile-links">
           <button
             v-for="item in navPages"

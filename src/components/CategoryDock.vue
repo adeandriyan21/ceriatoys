@@ -1,5 +1,6 @@
 <script setup>
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import WaterDrops from './WaterDrops.vue'
 
 /**
  * CategoryDock — a vertical, floating liquid-glass dock (like a desktop app sidebar).
@@ -347,6 +348,7 @@ onBeforeUnmount(() => {
     @focusin="onFocusIn"
     @focusout="onFocusOut"
   >
+    <WaterDrops variant="panel" :count="9" :seed="5" />
     <div ref="trackEl" class="cat-dock__track" role="tablist" aria-orientation="vertical">
       <button
         v-for="(item, i) in items"
