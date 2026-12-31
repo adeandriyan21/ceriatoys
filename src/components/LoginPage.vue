@@ -426,12 +426,23 @@ onBeforeUnmount(() => {
 
         <div class="google-signin">
           <template v-if="googleMode === 'real'">
-            <div class="google-real-wrap">
-              <div ref="googleBtnEl" class="google-real-btn" :class="{ 'is-ready': googleReady }"></div>
+            <div class="google-real-wrap" :class="{ 'is-ready': googleReady }">
               <button v-if="!googleReady" type="button" class="google-btn" disabled>
                 <span class="google-btn-spinner" aria-hidden="true"></span>
                 <span>Memuat Google...</span>
               </button>
+              <span v-else class="google-btn google-btn--visual" aria-hidden="true">
+                <svg class="google-btn-logo" width="18" height="18" viewBox="0 0 48 48">
+                  <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+                  <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 18.9 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4c-7.7 0-14.4 4.4-17.7 10.7z" />
+                  <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                  <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+                </svg>
+                <span>Masuk dengan Google</span>
+              </span>
+              <!-- Tombol resmi Google (GIS) tetap dirender di sini sebagai lapisan
+                   transparan di atas tombol kaca agar klik/keyboard tetap memakai GIS asli. -->
+              <div ref="googleBtnEl" class="google-real-btn" :class="{ 'is-ready': googleReady }"></div>
             </div>
           </template>
           <template v-else>
@@ -1154,6 +1165,7 @@ onBeforeUnmount(() => {
 }
 
 .google-real-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -1161,18 +1173,57 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
+/* Lapisan tombol resmi Google: transparan & menutupi seluruh tombol kaca di bawahnya. */
 .google-real-btn {
-  display: flex;
-  justify-content: center;
+  position: absolute;
+  inset: 0;
   width: 100%;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+  cursor: pointer;
+  border-radius: 999px;
 }
 
-.google-real-btn:empty {
-  display: none;
+.google-real-btn.is-ready {
+  pointer-events: auto;
 }
 
-.google-real-btn :deep(iframe) {
+/* Regangkan tombol GIS (40px) agar memenuhi tinggi & lebar tombol kaca (48px). */
+.google-real-btn :deep(> div),
+.google-real-btn :deep(> div > div) {
+  width: 100%;
+  height: 100%;
+}
+
+.google-real-btn :deep([role='button']) {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 48px;
   border-radius: 999px !important;
+}
+
+.google-btn--visual {
+  pointer-events: none;
+}
+
+/* Efek hover/tekan/fokus disamakan dengan tombol Google kaca (mode demo). */
+.google-real-wrap.is-ready:hover .google-btn--visual {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.48);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 18px 32px -18px rgba(0, 0, 0, 0.76);
+}
+
+.google-real-wrap.is-ready:active .google-btn--visual {
+  transform: translateY(0);
+}
+
+.google-real-wrap:focus-within .google-btn--visual {
+  outline: 2px solid rgba(255, 214, 160, 0.85);
+  outline-offset: 2px;
 }
 
 .google-btn {
@@ -1266,6 +1317,11 @@ onBeforeUnmount(() => {
 
 .login-page.theme-admin .google-btn:hover:not(:disabled) {
   border-color: rgba(206, 186, 255, 0.56);
+}
+
+.login-page.theme-admin .google-real-wrap.is-ready:hover .google-btn--visual {
+  border-color: rgba(206, 186, 255, 0.56);
+  background: linear-gradient(180deg, rgba(190, 170, 255, 0.22) 0%, rgba(255, 255, 255, 0.07) 100%);
 }
 
 /* Modal pemilih akun Google mode demo */
