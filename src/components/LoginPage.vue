@@ -172,6 +172,7 @@ function handleGoogleCredential(response) {
 let googleResizeObserver = null
 let googleResizeTimer = 0
 let googleDetectTimer = 0
+let googleDomObserver = null
 let lastGoogleWidth = 0
 // GIS bisa merender tombol sebagai div[role=button] (mode DOM) atau <iframe> (mode iframe,
 // mis. di HTTPS Vercel). Penanda ini dipakai CSS agar lapisan klik selalu pas di kedua mode.
@@ -242,6 +243,18 @@ async function initRealGoogle() {
       })
       googleResizeObserver.observe(googleBtnEl.value)
     }
+
+    // GIS bisa menukar markup tombol (div[role=button] <-> iframe) secara asinkron
+    // setelah renderButton; pantau perubahan DOM-nya agar penanda mode selalu tepat.
+    if (typeof MutationObserver !== 'undefined') {
+      googleDomObserver = new MutationObserver(detectGoogleRenderMode)
+      googleDomObserver.observe(googleBtnEl.value, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ['role'],
+      })
+    }
   } catch {
     // Script GIS gagal dimuat (offline / diblokir): pakai mode demo agar login tetap bisa.
     googleMode.value = 'demo'
@@ -306,6 +319,8 @@ onBeforeUnmount(() => {
   window.clearTimeout(googleDetectTimer)
   googleResizeObserver?.disconnect?.()
   googleResizeObserver = null
+  googleDomObserver?.disconnect?.()
+  googleDomObserver = null
 })
 </script>
 
