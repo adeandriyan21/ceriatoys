@@ -169,6 +169,30 @@ function handleGoogleCredential(response) {
   }
 }
 
+let googleResizeObserver = null
+let googleResizeTimer = 0
+let lastGoogleWidth = 0
+
+function googleButtonWidth() {
+  const w = googleBtnEl.value?.clientWidth || 0
+  // Lebar tombol resmi GIS: minimal 200px, maksimal 400px.
+  return Math.min(400, Math.max(200, Math.round(w || 360)))
+}
+
+function renderRealGoogleButton() {
+  if (!window.google?.accounts?.id || !googleBtnEl.value) return
+  lastGoogleWidth = googleButtonWidth()
+  window.google.accounts.id.renderButton(googleBtnEl.value, {
+    type: 'standard',
+    theme: 'filled_black',
+    size: 'large',
+    shape: 'pill',
+    text: 'continue_with',
+    logo_alignment: 'center',
+    width: lastGoogleWidth,
+  })
+}
+
 async function initRealGoogle() {
   googleLoading.value = true
   try {
@@ -183,17 +207,24 @@ async function initRealGoogle() {
       ux_mode: 'popup',
       locale: 'id',
     })
-    google.accounts.id.renderButton(googleBtnEl.value, {
-      type: 'standard',
-      theme: 'filled_black',
-      size: 'large',
-      shape: 'pill',
-      text: 'continue_with',
-      logo_alignment: 'center',
-      width: Math.min(400, Math.max(240, Math.round(googleBtnEl.value.clientWidth || 360))),
-    })
+    renderRealGoogleButton()
     googleReady.value = true
     googleMode.value = 'real'
+
+    // Render ulang saat lebar kartu berubah (rotasi layar / resize) agar tombol tetap pas.
+    if (typeof ResizeObserver !== 'undefined') {
+      googleResizeObserver = new ResizeObserver(() => {
+        if (!googleReady.value) return
+        const width = googleButtonWidth()
+        if (Math.abs(width - lastGoogleWidth) < 8) return
+        window.clearTimeout(googleResizeTimer)
+        googleResizeTimer = window.setTimeout(() => {
+          if (!googleReady.value || !googleBtnEl.value) return
+          renderRealGoogleButton()
+        }, 140)
+      })
+      googleResizeObserver.observe(googleBtnEl.value)
+    }
   } catch {
     // Script GIS gagal dimuat (offline / diblokir): pakai mode demo agar login tetap bisa.
     googleMode.value = 'demo'
@@ -254,6 +285,9 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', onGlobalKeydown)
+  window.clearTimeout(googleResizeTimer)
+  googleResizeObserver?.disconnect?.()
+  googleResizeObserver = null
 })
 </script>
 
