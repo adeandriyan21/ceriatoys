@@ -10,6 +10,10 @@
  *   thin wet trail and releasing a small ripple ring when they come to rest.
  * - Drops near the mouse pointer are gently pushed aside and spring back,
  *   like real water beads being disturbed on a pane of glass.
+ * - The `bar` variant (navigation bars) is intentionally quieter: fewer, much
+ *   smaller beads kept to the upper/lower edges of the bar, one slow runner,
+ *   softer glints and gentler pointer reaction so the effect never fights the
+ *   logo, labels or menu.
  *
  * The layer is purely decorative (aria-hidden, pointer-events: none) and sits
  * at z-index -1 inside a stacking-context host (any glass bar with
@@ -60,11 +64,15 @@ const drops = computed(() => {
   const panel = props.variant === 'panel'
   const n = Math.max(3, Math.round(props.count))
 
-  // Two drops per surface are runners that slowly slide down and drip a ripple.
-  const runnerIdx = new Set([
-    Math.min(n - 1, Math.max(1, Math.round(n * 0.24))),
-    Math.min(n - 1, Math.max(2, Math.round(n * 0.76))),
-  ])
+  // Panels get two runners; horizontal bars get a single slow one.
+  const runnerIdx = new Set(
+    panel
+      ? [
+          Math.min(n - 1, Math.max(1, Math.round(n * 0.24))),
+          Math.min(n - 1, Math.max(2, Math.round(n * 0.76))),
+        ]
+      : [Math.min(n - 1, Math.max(1, Math.round(n * 0.62)))]
+  )
 
   const out = []
   for (let i = 0; i < n; i++) {
@@ -87,25 +95,43 @@ const drops = computed(() => {
         y1 = y0
       }
     } else {
-      size = runner ? 8.5 + rnd() * 2.4 : 3 + r * r * 10.5
+      // Bar: fewer, much smaller beads; mostly tiny ones with a few soft lenses.
+      size = runner ? 5.4 + rnd() * 1.5 : 1.8 + r * r * 6
       if (runner) {
-        x = 12 + rnd() * 70
-        y0 = 5 + rnd() * 8
-        y1 = 40 + rnd() * 15
+        x = 16 + rnd() * 68
+        y0 = 6 + rnd() * 8
+        y1 = 60 + rnd() * 22
       } else {
-        // Stratified along the bar: tiny beads and a few big lenses.
-        x = 4 + ((i + 0.2 + rnd() * 0.6) / n) * 92
-        y0 = 12 + rnd() * 50
+        // Stratified along the bar, tucked into the top/bottom edges so the
+        // middle band (logo, labels, menu) stays calm and readable.
+        x = 5 + ((i + 0.2 + rnd() * 0.6) / n) * 90
+        y0 = i % 2 === 0 ? 4 + rnd() * 22 : 66 + rnd() * 24
         y1 = y0
       }
     }
 
     const w = size
     const h = runner ? size * 1.24 : size * (0.92 + rnd() * 0.16)
-    const dur = runner ? 10.5 + rnd() * 5.5 : 5.5 + rnd() * 6.5
+    const dur = panel
+      ? runner
+        ? 10.5 + rnd() * 5.5
+        : 5.5 + rnd() * 6.5
+      : runner
+        ? 19 + rnd() * 8
+        : 10.5 + rnd() * 8.5
     const delay = -rnd() * dur
-    const trail = panel ? 26 + size * 1.8 : 20 + size * 1.4
-    const tier = size >= 9 ? 'lg' : size >= 6.4 ? 'md' : 'sm'
+    const trail = panel ? 26 + size * 1.8 : 11 + size * 1.8
+    const tier = panel
+      ? size >= 9
+        ? 'lg'
+        : size >= 6.4
+          ? 'md'
+          : 'sm'
+      : size >= 6.1
+        ? 'lg'
+        : size >= 4
+          ? 'md'
+          : 'sm'
 
     out.push({
       id: i,
@@ -148,8 +174,8 @@ function applyPush() {
   raf = 0
   if (!hostEl) return
   hostRect = hostEl.getBoundingClientRect()
-  const R = props.variant === 'panel' ? 44 : 58
-  const strength = props.variant === 'panel' ? 8 : 11
+  const R = props.variant === 'panel' ? 44 : 42
+  const strength = props.variant === 'panel' ? 8 : 5.5
   for (const d of dropEls) {
     let dx = 0
     let dy = 0
@@ -206,7 +232,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="rootEl" class="wd" aria-hidden="true">
+  <div ref="rootEl" class="wd" :class="`wd--${variant}`" aria-hidden="true">
     <span
       v-for="d in drops"
       :key="d.id"
@@ -323,6 +349,50 @@ onBeforeUnmount(() => {
   65% {
     transform: scale(0.97, 1.04) rotate(1.8deg);
   }
+}
+
+/* ---------- Bar variant: quieter, softer beads on navigation bars ---------- */
+
+.wd--bar .wd__body {
+  opacity: 0.72;
+}
+
+.wd--bar .wd__drop {
+  transition-duration: 0.55s;
+}
+
+.wd--bar .wd__drop--md .wd__body,
+.wd--bar .wd__drop--lg .wd__body {
+  -webkit-backdrop-filter: blur(1.1px) saturate(1.4) brightness(1.16);
+  backdrop-filter: blur(1.1px) saturate(1.4) brightness(1.16);
+}
+
+.wd--bar .wd__drop:not(.wd__drop--runner) .wd__body {
+  animation-name: wd-sway-soft;
+}
+
+@keyframes wd-sway-soft {
+  0%,
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.02, 0.985) rotate(-1.2deg);
+  }
+  70% {
+    transform: scale(0.985, 1.02) rotate(0.9deg);
+  }
+}
+
+.wd--bar .wd__trail {
+  width: max(1px, calc(var(--w, 8px) * 0.34));
+  opacity: 0.55;
+  filter: blur(0.25px);
+}
+
+.wd--bar .wd__ring {
+  border-color: rgba(255, 255, 255, 0.5);
+  box-shadow: none;
 }
 
 /* ---------- Runners: drops that slowly slide down and drip ---------- */

@@ -12,6 +12,8 @@ const props = defineProps({
   items: { type: Array, required: true },
   modelValue: { type: String, default: undefined },
   ariaLabel: { type: String, default: 'Kategori' },
+  /** Width of the dock once hovered / focused (px). */
+  expandWidth: { type: Number, default: 228 },
 })
 const emit = defineEmits(['update:modelValue', 'change'])
 
@@ -28,6 +30,22 @@ const ICONS = {
   car: '<path d="M5 17H3v-5l2-5h14l2 5v5h-2"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M9 17h6"/><path d="M3 12h18"/>',
   dice: '<rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="8.5" cy="8.5" r="1"/><circle cx="15.5" cy="8.5" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="8.5" cy="15.5" r="1"/><circle cx="15.5" cy="15.5" r="1"/>',
   tag: '<path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"/><line x1="7" y1="7" x2="7.01" y2="7"/>',
+  pos: '<rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h10"/><path d="M7 12h10"/><path d="M7 16h4"/>',
+  orders:
+    '<path d="M6 2h12a1 1 0 0 1 1 1v18l-3-2-3 2-3-2-3 2V3a1 1 0 0 1 1-1z"/><path d="M9 8h6"/><path d="M9 12h6"/><path d="M9 16h3"/>',
+  catalog:
+    '<path d="M21 8l-9-5-9 5v8l9 5 9-5V8z"/><path d="M3.3 7.5L12 12l8.7-4.5"/><path d="M12 22V12"/>',
+  users:
+    '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  payments:
+    '<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M2 10h20"/><path d="M6 15h4"/>',
+  settings:
+    '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>',
+  logs: '<path d="M3 12h4l3 8 4-16 3 8h4"/>',
+}
+
+function hasBadge(item) {
+  return item.badge !== undefined && item.badge !== null && item.badge !== ''
 }
 
 /* The lens stands a hair proud of the active tab on every side. */
@@ -68,7 +86,7 @@ watch(
 )
 
 watch(
-  () => props.items.map((it) => `${it.value}:${it.label}:${it.icon || ''}`).join('|'),
+  () => props.items.map((it) => `${it.value}:${it.label}:${it.icon || ''}:${it.badge ?? ''}`).join('|'),
   () => {
     if (!props.items.some((it) => it.value === activeValue.value)) {
       activeValue.value = props.items[0]?.value
@@ -341,6 +359,7 @@ onBeforeUnmount(() => {
     ref="rootEl"
     class="cat-dock water-surface"
     :class="{ 'is-expanded': expanded, 'is-ready': ready }"
+    :style="{ '--dock-expand-w': `${expandWidth}px` }"
     :aria-label="ariaLabel"
     @pointerenter="onPointerEnter"
     @pointerleave="onPointerLeave"
@@ -377,6 +396,7 @@ onBeforeUnmount(() => {
           />
         </span>
         <span class="cat-dock__label">{{ item.label }}</span>
+        <span v-if="hasBadge(item)" class="cat-dock__badge tabular-nums">{{ item.badge }}</span>
       </button>
 
       <div ref="lensEl" class="cat-dock__lens" aria-hidden="true">
@@ -401,6 +421,7 @@ onBeforeUnmount(() => {
               />
             </span>
             <span class="cat-dock__label">{{ item.label }}</span>
+            <span v-if="hasBadge(item)" class="cat-dock__badge tabular-nums">{{ item.badge }}</span>
           </span>
         </div>
         <div class="cat-dock__ripples">
@@ -454,7 +475,7 @@ onBeforeUnmount(() => {
 }
 
 .cat-dock.is-expanded {
-  width: 228px;
+  width: var(--dock-expand-w, 228px);
   border-color: rgba(255, 255, 255, 0.3);
   box-shadow:
     0 40px 80px -26px rgba(0, 0, 0, 0.86),
@@ -553,6 +574,46 @@ onBeforeUnmount(() => {
   transition:
     opacity 0.24s ease 0.1s,
     transform 0.32s cubic-bezier(0.22, 0.82, 0.24, 1) 0.08s;
+}
+
+/* Count badge (e.g. number of orders / products on the dashboard dock). */
+.cat-dock__badge {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  color: #fff4e4;
+  font-family: var(--font-sans);
+  font-size: 0.66rem;
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  transition:
+    opacity 0.2s ease,
+    background-color 0.2s ease,
+    color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+/* While minimized, the count stays pinned to the icon corner so it is still visible. */
+.cat-dock:not(.is-expanded) .cat-dock__badge {
+  position: absolute;
+  top: 4px;
+  right: 3px;
+  min-width: 17px;
+  height: 17px;
+  margin: 0;
+  padding: 0 4px;
+  font-size: 0.58rem;
 }
 
 /* While the lens sits on the active tab, its crisp copy inside the lens takes over. */
@@ -699,6 +760,15 @@ onBeforeUnmount(() => {
 .cat-dock .cat-dock__tab--copy .cat-dock__icon {
   color: #b96a22;
   opacity: 1;
+}
+
+.cat-dock .cat-dock__tab--copy .cat-dock__badge {
+  background: linear-gradient(180deg, #ffd596 0%, #f0a555 100%);
+  border-color: rgba(255, 255, 255, 0.62);
+  color: #2c1707;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.55),
+    0 2px 4px -1px rgba(120, 72, 24, 0.35);
 }
 
 @media (prefers-reduced-motion: reduce) {

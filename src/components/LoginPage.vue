@@ -1,9 +1,14 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useStore } from '../composables/useStore.js'
+import {
+  getGoogleClientId,
+  loadGoogleIdentity,
+  parseGoogleCredential,
+} from '../composables/useGoogleAuth.js'
 import ToyArt from './ToyArt.vue'
 
-const { login, navigate, openLogin, loginIntent, getLoginIntentMeta } = useStore()
+const { login, loginWithGoogle, navigate, openLogin, loginIntent, getLoginIntentMeta } = useStore()
 const loginMeta = computed(() => getLoginIntentMeta(loginIntent.value))
 const isCustomerLogin = computed(() => loginIntent.value === 'user')
 const isStaffTheme = computed(() => ['staff', 'admin', 'operator'].includes(loginIntent.value))
@@ -90,6 +95,166 @@ function handleLogin() {
     errorMessage.value = result.message
   }
 }
+
+/* ---------- Login dengan Google ---------- */
+
+const googleClientId = getGoogleClientId()
+// 'real' = tombol Google resmi (GIS) saat Client ID tersedia; 'demo' = pemilih akun lokal.
+const googleMode = ref(googleClientId ? 'real' : 'demo')
+const googleReady = ref(false)
+const googleLoading = ref(Boolean(googleClientId))
+const googleBusy = ref(false)
+const googleBtnEl = ref(null)
+const googleError = ref('')
+const activeGoogleError = computed(() => googleError.value || errorMessage.value)
+
+const DEMO_GOOGLE_ACCOUNTS = [
+  {
+    name: 'Rani Kusuma',
+    email: 'rani.kusuma@email.com',
+    initials: 'RK',
+    color: '#4285F4',
+  },
+  {
+    name: 'Andi Wijaya',
+    email: 'andi.wijaya@gmail.com',
+    initials: 'AW',
+    color: '#34A853',
+  },
+  {
+    name: 'Sinta Maharani',
+    email: 'sinta.maharani@gmail.com',
+    initials: 'SM',
+    color: '#EA4335',
+  },
+]
+
+const demoOpen = ref(false)
+const demoName = ref('')
+const demoEmail = ref('')
+const demoError = ref('')
+const demoModalEl = ref(null)
+
+function finishGoogleLogin(profile) {
+  googleBusy.value = true
+  try {
+    const result = loginWithGoogle(profile)
+    if (!result.ok) {
+      googleError.value = result.message
+      if (demoOpen.value) demoError.value = result.message
+      return false
+    }
+    googleError.value = ''
+    demoError.value = ''
+    demoOpen.value = false
+    errorMessage.value = ''
+    return true
+  } finally {
+    googleBusy.value = false
+  }
+}
+
+function handleGoogleCredential(response) {
+  googleError.value = ''
+  try {
+    const payload = parseGoogleCredential(response?.credential, googleClientId)
+    finishGoogleLogin({
+      sub: payload.sub,
+      email: payload.email,
+      name: payload.name,
+      picture: payload.picture,
+    })
+  } catch (err) {
+    googleError.value = err?.message || 'Login Google gagal. Silakan coba lagi.'
+  }
+}
+
+async function initRealGoogle() {
+  googleLoading.value = true
+  try {
+    const google = await loadGoogleIdentity()
+    await nextTick()
+    if (!googleBtnEl.value) return
+    google.accounts.id.initialize({
+      client_id: googleClientId,
+      callback: handleGoogleCredential,
+      auto_select: false,
+      cancel_on_tap_outside: true,
+      ux_mode: 'popup',
+      locale: 'id',
+    })
+    google.accounts.id.renderButton(googleBtnEl.value, {
+      type: 'standard',
+      theme: 'filled_black',
+      size: 'large',
+      shape: 'pill',
+      text: 'continue_with',
+      logo_alignment: 'center',
+      width: Math.min(400, Math.max(240, Math.round(googleBtnEl.value.clientWidth || 360))),
+    })
+    googleReady.value = true
+    googleMode.value = 'real'
+  } catch {
+    // Script GIS gagal dimuat (offline / diblokir): pakai mode demo agar login tetap bisa.
+    googleMode.value = 'demo'
+    googleReady.value = false
+  } finally {
+    googleLoading.value = false
+  }
+}
+
+function openDemoPicker() {
+  googleError.value = ''
+  errorMessage.value = ''
+  demoError.value = ''
+  demoName.value = ''
+  demoEmail.value = ''
+  demoOpen.value = true
+  nextTick(() => demoModalEl.value?.focus?.())
+}
+
+function closeDemoPicker() {
+  if (googleBusy.value) return
+  demoOpen.value = false
+  demoError.value = ''
+}
+
+function demoLogin(account) {
+  demoError.value = ''
+  googleError.value = ''
+  const email = String(account?.email || '').trim()
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    demoError.value = 'Masukkan alamat email yang valid.'
+    return
+  }
+  const fallbackName = email
+    .split('@')[0]
+    .replace(/[._-]+/g, ' ')
+    .replace(/\b\w/g, (ch) => ch.toUpperCase())
+  const name = String(account?.name || '').trim() || fallbackName
+  finishGoogleLogin({
+    sub: `demo-${email.toLowerCase()}`,
+    email,
+    name,
+    picture: '',
+  })
+}
+
+function onGlobalKeydown(event) {
+  if (event.key === 'Escape' && demoOpen.value) {
+    event.preventDefault()
+    closeDemoPicker()
+  }
+}
+
+onMounted(() => {
+  window.addEventListener('keydown', onGlobalKeydown)
+  if (googleClientId) initRealGoogle()
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGlobalKeydown)
+})
 </script>
 
 <template>
@@ -210,8 +375,8 @@ function handleLogin() {
             </div>
           </div>
 
-          <div v-if="errorMessage" class="login-error" role="alert">
-            {{ errorMessage }}
+          <div v-if="activeGoogleError" class="login-error" role="alert">
+            {{ activeGoogleError }}
           </div>
 
           <button type="submit" class="btn btn-primary btn-lg login-submit">
@@ -222,6 +387,42 @@ function handleLogin() {
             </svg>
           </button>
         </form>
+
+        <div class="auth-divider" aria-hidden="true"><span>atau</span></div>
+
+        <div class="google-signin">
+          <template v-if="googleMode === 'real'">
+            <div class="google-real-wrap">
+              <div ref="googleBtnEl" class="google-real-btn" :class="{ 'is-ready': googleReady }"></div>
+              <button v-if="!googleReady" type="button" class="google-btn" disabled>
+                <span class="google-btn-spinner" aria-hidden="true"></span>
+                <span>Memuat Google...</span>
+              </button>
+            </div>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="google-btn"
+              :disabled="googleBusy || googleLoading"
+              @click="openDemoPicker"
+            >
+              <svg class="google-btn-logo" width="18" height="18" viewBox="0 0 48 48" aria-hidden="true">
+                <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 18.9 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4c-7.7 0-14.4 4.4-17.7 10.7z" />
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+              </svg>
+              <span>Masuk dengan Google</span>
+            </button>
+          </template>
+          <p v-if="googleMode === 'demo'" class="google-note">
+            <strong>Mode demo lokal</strong> &mdash; Client ID Google belum diatur.
+          </p>
+          <p v-if="!isCustomerLogin" class="google-note">
+            Login dengan Google selalu masuk sebagai akun pelanggan.
+          </p>
+        </div>
 
         <div v-if="isCustomerLogin" class="auth-switch">
           <span>Belum punya akun?</span>
@@ -240,6 +441,114 @@ function handleLogin() {
 
       </section>
     </main>
+
+    <div
+      v-if="demoOpen"
+      class="google-demo-overlay"
+      role="presentation"
+      @click.self="closeDemoPicker"
+      @click.stop
+    >
+      <div
+        ref="demoModalEl"
+        class="google-demo-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="google-demo-title"
+        tabindex="-1"
+        @click.stop
+      >
+        <header class="google-demo-head">
+          <div class="google-demo-title-wrap">
+            <span class="google-demo-logo" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 48 48">
+                <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.3 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />
+                <path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 18.9 12 24 12c3.1 0 5.9 1.2 8 3.1l5.7-5.7C34.1 6.1 29.3 4 24 4c-7.7 0-14.4 4.4-17.7 10.7z" />
+                <path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.3 0-9.7-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z" />
+                <path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z" />
+              </svg>
+            </span>
+            <div>
+              <span class="google-demo-eyebrow">Mode Demo</span>
+              <h2 id="google-demo-title">Masuk dengan Google</h2>
+              <p>Pilih salah satu akun di bawah atau masukkan email lain.</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            class="google-demo-close"
+            aria-label="Tutup pemilih akun Google"
+            @click="closeDemoPicker"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+        </header>
+
+        <div class="google-demo-accounts">
+          <button
+            v-for="acc in DEMO_GOOGLE_ACCOUNTS"
+            :key="acc.email"
+            type="button"
+            class="google-demo-account"
+            :disabled="googleBusy"
+            @click="demoLogin(acc)"
+          >
+            <span class="google-demo-avatar" :style="{ background: acc.color }">{{ acc.initials }}</span>
+            <span class="google-demo-account-copy">
+              <strong>{{ acc.name }}</strong>
+              <small>{{ acc.email }}</small>
+            </span>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        </div>
+
+        <div class="google-demo-sep" aria-hidden="true"><span>atau gunakan email lain</span></div>
+
+        <form class="google-demo-form" @submit.prevent="demoLogin({ name: demoName, email: demoEmail })">
+          <div class="field">
+            <label for="google-demo-name">Nama (opsional)</label>
+            <input
+              id="google-demo-name"
+              v-model="demoName"
+              type="text"
+              class="input"
+              placeholder="Nama Anda"
+              autocomplete="name"
+            />
+          </div>
+          <div class="field">
+            <label for="google-demo-email">Email Google</label>
+            <input
+              id="google-demo-email"
+              v-model="demoEmail"
+              type="email"
+              class="input"
+              placeholder="nama@gmail.com"
+              autocomplete="email"
+              required
+            />
+          </div>
+          <div v-if="demoError" class="login-error" role="alert">{{ demoError }}</div>
+          <button type="submit" class="btn btn-primary btn-lg login-submit" :disabled="googleBusy">
+            <span>Lanjutkan</span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        </form>
+
+        <p class="google-demo-foot">
+          Mode demo lokal: akun disimpan di browser (localStorage), tanpa koneksi ke Google.
+        </p>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -771,6 +1080,446 @@ function handleLogin() {
   color: #fff3e0;
 }
 
+/* ---------- Login dengan Google ---------- */
+
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: -4px 0;
+  color: var(--ink-muted);
+  font-size: 0.7rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.auth-divider::before,
+.auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+}
+
+.auth-divider::before {
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.24));
+}
+
+.auth-divider::after {
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.24), transparent);
+}
+
+.auth-divider span {
+  flex: none;
+}
+
+.google-signin {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.google-real-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.google-real-btn {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+}
+
+.google-real-btn:empty {
+  display: none;
+}
+
+.google-real-btn :deep(iframe) {
+  border-radius: 999px !important;
+}
+
+.google-btn {
+  width: 100%;
+  min-height: 48px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 11px 18px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.055) 100%);
+  color: #fff8ee;
+  font-family: var(--font-sans);
+  font-size: 0.9rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  cursor: pointer;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.26),
+    0 14px 28px -18px rgba(0, 0, 0, 0.72);
+  -webkit-backdrop-filter: blur(16px) saturate(150%);
+  backdrop-filter: blur(16px) saturate(150%);
+  transition:
+    transform 0.2s var(--ease-out),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.google-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.48);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.2) 0%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.34),
+    0 18px 32px -18px rgba(0, 0, 0, 0.76);
+}
+
+.google-btn:active:not(:disabled) {
+  transform: translateY(0);
+}
+
+.google-btn:focus-visible {
+  outline: 2px solid rgba(255, 214, 160, 0.85);
+  outline-offset: 2px;
+}
+
+.google-btn:disabled {
+  opacity: 0.62;
+  cursor: default;
+}
+
+.google-btn-logo {
+  flex: none;
+  display: block;
+}
+
+.google-btn-spinner {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  border-top-color: #fff;
+  animation: googleSpin 0.8s linear infinite;
+}
+
+.google-note {
+  margin: 0;
+  text-align: center;
+  color: var(--ink-muted);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
+.google-note strong {
+  color: #ffd7a3;
+  font-weight: 700;
+}
+
+.login-page.theme-admin .google-note strong {
+  color: #e0d1ff;
+}
+
+.login-page.theme-admin .google-btn {
+  border-color: rgba(206, 186, 255, 0.28);
+  background: linear-gradient(180deg, rgba(190, 170, 255, 0.16) 0%, rgba(255, 255, 255, 0.05) 100%);
+}
+
+.login-page.theme-admin .google-btn:hover:not(:disabled) {
+  border-color: rgba(206, 186, 255, 0.56);
+}
+
+/* Modal pemilih akun Google mode demo */
+.google-demo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(8, 5, 4, 0.64);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(14px) saturate(140%);
+  animation: googleFade 0.2s ease;
+}
+
+.google-demo-modal {
+  width: min(100%, 420px);
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
+  padding: 24px 24px 20px;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: linear-gradient(
+    155deg,
+    rgba(72, 52, 38, 0.94) 0%,
+    rgba(34, 25, 20, 0.97) 48%,
+    rgba(16, 11, 9, 0.99) 100%
+  );
+  box-shadow:
+    0 48px 110px -34px rgba(0, 0, 0, 0.88),
+    0 0 70px -34px rgba(244, 160, 86, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+  color: var(--ink);
+  outline: none;
+  animation: googlePop 0.28s var(--ease-out);
+}
+
+.login-page.theme-admin .google-demo-modal {
+  border-color: rgba(206, 186, 255, 0.24);
+  background: linear-gradient(
+    155deg,
+    rgba(64, 46, 88, 0.94) 0%,
+    rgba(32, 22, 34, 0.97) 48%,
+    rgba(14, 10, 12, 0.99) 100%
+  );
+  box-shadow:
+    0 48px 110px -34px rgba(0, 0, 0, 0.88),
+    0 0 70px -34px rgba(140, 92, 250, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+.google-demo-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.google-demo-title-wrap {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  min-width: 0;
+}
+
+.google-demo-logo {
+  flex: none;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.google-demo-eyebrow {
+  display: inline-block;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #ffd7a3;
+}
+
+.login-page.theme-admin .google-demo-eyebrow {
+  color: #e0d1ff;
+}
+
+.google-demo-head h2 {
+  margin: 3px 0 4px;
+  font-family: var(--font-display);
+  font-size: 1.32rem;
+  line-height: 1.15;
+  color: var(--ink);
+}
+
+.google-demo-head p {
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+.google-demo-close {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition:
+    background 0.18s ease,
+    border-color 0.18s ease,
+    color 0.18s ease;
+}
+
+.google-demo-close:hover {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #fff;
+}
+
+.google-demo-close:focus-visible,
+.google-demo-account:focus-visible {
+  outline: 2px solid rgba(255, 214, 160, 0.85);
+  outline-offset: 2px;
+}
+
+.google-demo-accounts {
+  margin-top: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.google-demo-account {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.055);
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition:
+    transform 0.18s var(--ease-out),
+    background 0.18s ease,
+    border-color 0.18s ease;
+}
+
+.google-demo-account:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.11);
+  border-color: rgba(255, 255, 255, 0.38);
+}
+
+.google-demo-account:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.google-demo-avatar {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.28),
+    0 6px 14px -8px rgba(0, 0, 0, 0.7);
+}
+
+.google-demo-account-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.google-demo-account-copy strong {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.google-demo-account-copy small {
+  font-size: 0.76rem;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.google-demo-account > svg {
+  flex: none;
+  color: var(--ink-muted);
+}
+
+.google-demo-sep {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 16px 0 12px;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.google-demo-sep::before,
+.google-demo-sep::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.google-demo-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.google-demo-form .input {
+  padding-top: 11px;
+  padding-bottom: 11px;
+}
+
+.google-demo-form .login-submit {
+  margin-top: 2px;
+}
+
+.google-demo-foot {
+  margin: 14px 0 0;
+  color: var(--ink-muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+  text-align: center;
+}
+
+@keyframes googleSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes googleFade {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes googlePop {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
 @keyframes clickSpark {
   from {
     opacity: 1;
@@ -830,6 +1579,15 @@ function handleLogin() {
   .login-header h1 {
     font-size: 1.6rem;
   }
+
+  .google-demo-overlay {
+    padding: 12px;
+  }
+
+  .google-demo-modal {
+    padding: 20px 18px 16px;
+    border-radius: 24px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -841,6 +1599,17 @@ function handleLogin() {
 
   .bg-toy.is-popping :deep(.toy-art) {
     animation: none;
+  }
+
+  .google-demo-overlay,
+  .google-demo-modal,
+  .google-btn-spinner {
+    animation: none;
+  }
+
+  .google-btn,
+  .google-demo-account {
+    transition: none;
   }
 }
 </style>

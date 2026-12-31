@@ -619,6 +619,106 @@ export function useStore() {
     return { ok: true }
   }
 
+  function loginWithGoogle(profile) {
+    const source = profile || {}
+    const email = String(source.email || '').trim().toLowerCase()
+    const name = String(source.name || '').trim()
+    const sub = String(source.sub || '').trim()
+    const picture = String(source.picture || '').trim()
+
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return { ok: false, message: 'Email akun Google tidak valid.' }
+    }
+
+    const byGoogleId =
+      sub && state.users.find((u) => u.googleId && String(u.googleId) === sub)
+    const byEmail = state.users.find(
+      (u) => String(u.email || '').trim().toLowerCase() === email
+    )
+    const found = byGoogleId || byEmail
+
+    if (found) {
+      if (found.active === false) {
+        return {
+          ok: false,
+          message: 'Akun ini sedang dinonaktifkan oleh Owner.',
+        }
+      }
+      if (found.role !== 'user') {
+        return {
+          ok: false,
+          message:
+            'Email ini terdaftar sebagai akun internal. Gunakan username dan password.',
+        }
+      }
+      // Tautkan sub asli Google; ganti id demo lama bila sebelumnya masuk lewat mode demo.
+      if (sub && (!found.googleId || String(found.googleId).startsWith('demo-'))) {
+        found.googleId = sub
+      }
+      if (!found.avatarImage && picture) found.avatarImage = picture
+
+      state.currentUserId = found.id
+      loginIntent.value = 'user'
+      addLog('Login berhasil via Google', `${found.name} (user)`)
+      showToast(`Selamat datang, ${found.name}!`, 'success')
+      state.currentView = 'products'
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+      return { ok: true, created: false }
+    }
+
+    const localPart =
+      email
+        .split('@')[0]
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, '') || 'pengguna'
+    let username = localPart
+    let suffix = 1
+    while (state.users.some((u) => String(u.username || '').toLowerCase() === username)) {
+      username = `${localPart}${suffix++}`
+    }
+
+    const displayName =
+      name ||
+      localPart
+        .replace(/[._-]+/g, ' ')
+        .replace(/\b\w/g, (ch) => ch.toUpperCase())
+    const palette = [
+      '#4285F4',
+      '#EA4335',
+      '#FBBC05',
+      '#34A853',
+      '#7C4DFF',
+      '#00897B',
+    ]
+    const newUser = {
+      id: `u-google-${Date.now()}`,
+      username,
+      // Akun Google tidak memakai password; nilai acak memastikan login form biasa tidak bisa memakainya.
+      password: `google-oauth:${sub || email}:${Date.now()}`,
+      authProvider: 'google',
+      googleId: sub || `email-${email}`,
+      role: 'user',
+      name: displayName,
+      email,
+      phone: '-',
+      address: '-',
+      avatarColor: palette[state.users.length % palette.length],
+      avatarImage: picture,
+      claimedCoupons: [],
+      active: true,
+      joinedAt: nowFormatted().slice(0, 10),
+    }
+
+    state.users.push(newUser)
+    state.currentUserId = newUser.id
+    loginIntent.value = 'user'
+    addLog(`Mendaftar akun baru via Google "${newUser.username}"`, `${newUser.name} (user)`)
+    showToast(`Selamat datang, ${newUser.name}!`, 'success')
+    state.currentView = 'products'
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+    return { ok: true, created: true }
+  }
+
   function register(payload) {
     const name = String(payload.name || '').trim()
     const uname = String(payload.username || '').trim().toLowerCase()
@@ -1349,6 +1449,7 @@ export function useStore() {
     navigate,
     openLogin,
     login,
+    loginWithGoogle,
     register,
     logout,
     addToCart,

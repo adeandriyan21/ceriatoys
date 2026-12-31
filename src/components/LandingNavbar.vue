@@ -59,7 +59,7 @@ async function copyTopPromo() {
 
     <header class="landing-navbar">
       <div class="container nav-inner water-surface">
-        <WaterDrops :count="13" :seed="7" />
+        <WaterDrops :count="8" :seed="7" />
         <button class="brand" @click="go('landing-1')">
           <span class="brand-badge">
             <ToyArt type="rocket" :size="24" />

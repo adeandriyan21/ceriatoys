@@ -7,6 +7,7 @@ import ProductModal from './ProductModal.vue'
 import ReceiptModal from './ReceiptModal.vue'
 import PaymentIcon from './PaymentIcon.vue'
 import GlassLensTabs from './GlassLensTabs.vue'
+import CategoryDock from './CategoryDock.vue'
 
 const {
   state,
@@ -486,6 +487,48 @@ const inactivePaymentCount = computed(
   () => paymentMethods.value.filter((method) => method.active === false).length
 )
 
+/* ---------- Dashboard side dock (admin & owner) ---------- */
+
+// GlassLensTabs (inline fallback on narrow screens) uses its own icon keys.
+const DASH_INLINE_ICONS = {
+  kasir: 'chart',
+  orders: 'truck',
+  catalog: 'box',
+  users: 'users',
+  payments: 'wallet',
+  settings: 'settings',
+  logs: 'clock',
+}
+
+const dashDockItems = computed(() => {
+  const items = [
+    { value: 'kasir', label: 'Kasir / Transaksi', icon: 'pos' },
+    { value: 'orders', label: 'Kelola Pesanan', icon: 'orders', badge: state.orders.length },
+    { value: 'catalog', label: 'Kelola Katalog', icon: 'catalog', badge: state.products.length },
+  ]
+  if (isOperator.value) {
+    items.push(
+      { value: 'users', label: 'Pengguna & Role', icon: 'users', badge: state.users.length },
+      {
+        value: 'payments',
+        label: 'Metode Pembayaran',
+        icon: 'payments',
+        badge: paymentMethods.value.length,
+      },
+      { value: 'settings', label: 'Pengaturan Toko', icon: 'settings' },
+      { value: 'logs', label: 'Log Aktivitas', icon: 'logs' }
+    )
+  }
+  return items
+})
+
+const dashInlineItems = computed(() =>
+  dashDockItems.value.map((item) => ({ ...item, icon: DASH_INLINE_ICONS[item.value] }))
+)
+
+// Half the dock height (2px border + 14px padding + n rows of 46px + gaps of 4px) = 25n + 6.
+const dashDockHalf = computed(() => 25 * Math.max(1, dashDockItems.value.length) + 6)
+
 const paymentForm = ref({
   name: '',
   icon: 'cash',
@@ -623,6 +666,22 @@ function userInitials(value) {
 
 <template>
   <div class="container page-wrap" v-if="currentUser">
+    <div
+      class="dash-layout"
+      :class="{ 'has-rail': canManageCatalog }"
+      :style="{ '--dock-half': `${dashDockHalf}px` }"
+    >
+      <div v-if="canManageCatalog" class="dash-rail">
+        <CategoryDock
+          class="dash-dock"
+          :items="dashDockItems"
+          v-model="activeTab"
+          aria-label="Menu dashboard"
+          :expand-width="256"
+        />
+      </div>
+
+      <div class="dash-main">
     <div class="dash-head card">
       <div class="dash-head-main">
         <div class="dash-avatar" :style="{ background: currentUser.avatarColor || '#BD3F4D' }">
@@ -649,6 +708,17 @@ function userInitials(value) {
           Buka Kasir
         </button>
       </div>
+    </div>
+
+    <div v-if="canManageCatalog" class="dash-tabs-inline">
+      <GlassLensTabs
+        :items="dashInlineItems"
+        v-model="activeTab"
+        aria-label="Menu dashboard"
+        variant="compact"
+        lens="frosted"
+        scrollable
+      />
     </div>
 
     <div class="grid-4 stats-row" v-if="canManageCatalog">
@@ -753,92 +823,6 @@ function userInitials(value) {
           <strong class="warn mono">{{ state.settings.promoCode || '-' }}</strong>
         </div>
       </div>
-    </div>
-
-    <div v-if="canManageCatalog" class="dash-tabs-row">
-      <div class="tab-bar" :class="{ 'is-owner': isOperator }">
-        <button
-          v-if="isAdmin"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'kasir' }"
-          @click="activeTab = 'kasir'"
-        >
-          Kasir / Transaksi
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'orders' }"
-          @click="activeTab = 'orders'"
-        >
-          Kelola Pesanan ({{ state.orders.length }})
-        </button>
-        <button
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'catalog' }"
-          @click="activeTab = 'catalog'"
-        >
-          Kelola Katalog ({{ state.products.length }})
-        </button>
-        <button
-          v-if="isOperator"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'users' }"
-          @click="activeTab = 'users'"
-        >
-          Pengguna &amp; Role ({{ state.users.length }})
-        </button>
-        <button
-          v-if="isOperator"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'payments' }"
-          @click="activeTab = 'payments'"
-        >
-          Metode Pembayaran ({{ paymentMethods.length }})
-        </button>
-        <button
-          v-if="isOperator"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'settings' }"
-          @click="activeTab = 'settings'"
-        >
-          Pengaturan Toko
-        </button>
-        <button
-          v-if="isOperator"
-          type="button"
-          class="tab-btn"
-          :class="{ active: activeTab === 'logs' }"
-          @click="activeTab = 'logs'"
-        >
-          Log Aktivitas
-        </button>
-      </div>
-
-      <button
-        v-if="isOperator"
-        type="button"
-        class="kasir-quick-btn"
-        :class="{ active: activeTab === 'kasir' }"
-        aria-label="Buka Kasir / Transaksi"
-        :aria-pressed="activeTab === 'kasir'"
-        @click="activeTab = 'kasir'"
-      >
-        <span class="kasir-quick-icon" aria-hidden="true">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <rect x="3" y="3" width="18" height="18" rx="3" />
-            <path d="M7 8h10" /><path d="M7 12h10" /><path d="M7 16h4" />
-          </svg>
-        </span>
-        <span class="kasir-quick-tip" aria-hidden="true">
-          {{ activeTab === 'kasir' ? 'Kasir sedang dibuka' : 'Buka Kasir' }}
-        </span>
-      </button>
     </div>
 
     <section v-if="canManageCatalog && activeTab === 'kasir'" class="panel kasir-panel">
@@ -1982,6 +1966,9 @@ function userInitials(value) {
       </div>
     </section>
 
+      </div>
+    </div>
+
     <ProductModal
       :open="showCrudModal"
       :product="editingProduct"
@@ -2164,63 +2151,56 @@ function userInitials(value) {
   letter-spacing: 0.04em;
 }
 
-.dash-tabs-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-}.tab-bar { display: flex; align-items: center; flex: 1 1 auto; min-width: 0; gap: 4px; padding: 5px; background: rgba(16, 11, 9, 0.34); border: 1px solid rgba(255, 255, 255, 0.11); border-radius: 999px; overflow-x: auto; scrollbar-width: none; box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), inset 0 8px 18px rgba(0, 0, 0, 0.18); -webkit-backdrop-filter: blur(18px) saturate(160%); backdrop-filter: blur(18px) saturate(160%); }
+/* ---------- Admin / Owner dashboard: floating side dock + main column ---------- */
 
-.tab-bar::-webkit-scrollbar {
+.dash-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  align-items: start;
+}
+
+.dash-layout.has-rail {
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 24px;
+}
+
+/* Same floating mid-height rail as the catalog category dock.
+   --dock-half = half the dock height (25n + 6), so the expanded dock stays centered. */
+.dash-rail {
+  position: sticky;
+  top: max(92px, calc(50vh - var(--dock-half, 181px)));
+  z-index: 30;
+  width: 66px;
+  margin-top: clamp(0px, calc(50vh - var(--dock-half, 181px) - 112px), 320px);
+}
+
+.dash-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+/* Inline horizontal lens tabs are only shown on narrow screens. */
+.dash-tabs-inline {
   display: none;
 }
 
-.tab-bar.is-owner {
-  gap: 6px;
-}
+@media (max-width: 900px) {
+  .dash-layout.has-rail {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
 
-.tab-bar.is-owner .tab-btn {
-  flex: 1 0 auto;
-}
+  .dash-rail {
+    display: none;
+  }
 
-.tab-btn {
-  flex-shrink: 0;
-  padding: 9px 15px;
-  border-radius: 13px;
-  border: none;
-  background: transparent;
-  font-weight: 600;
-  font-size: 0.84rem;
-  color: var(--ink-muted);
-  white-space: nowrap;
-  transition:
-    background 0.2s var(--ease-out),
-    color 0.2s var(--ease-out),
-    box-shadow 0.2s var(--ease-out);
-}
-
-.tab-btn:hover {
-  color: var(--ink);
-  background: var(--surface-soft);
-}.tab-btn.active { background: linear-gradient(180deg, #ffffff 0%, #f1e7da 100%); color: #24170d; font-weight: 700; box-shadow: 0 10px 20px -10px rgba(0, 0, 0, 0.65), inset 0 1px 0 #fff, inset 0 -1px 0 rgba(120, 84, 44, 0.22); }.tab-btn.active:hover { background: linear-gradient(180deg, #ffffff 0%, #f1e7da 100%); color: #24170d; }.kasir-quick-btn { position: relative; flex-shrink: 0; width: 48px; height: 48px; padding: 0; display: inline-grid; place-items: center; border-radius: 16px; border: 1px solid rgba(255, 255, 255, 0.8); background: linear-gradient(180deg, #ffffff 0%, #ecdcc7 100%); color: #24170d; box-shadow: 0 12px 24px -12px rgba(0, 0, 0, 0.7), 0 0 26px -8px rgba(244, 170, 96, 0.55), inset 0 1px 0 #fff, inset 0 -1px 0 rgba(122, 86, 46, 0.28); transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), background 0.2s var(--ease-out), border-color 0.2s var(--ease-out); }.kasir-quick-btn:hover { transform: translateY(-2px); background: linear-gradient(180deg, #ffffff 0%, #f5e9d8 100%); box-shadow: 0 16px 28px -12px rgba(0, 0, 0, 0.74), 0 0 34px -6px rgba(244, 170, 96, 0.65), inset 0 1px 0 #fff; }
-
-.kasir-quick-btn:active {
-  transform: translateY(0);
-}.kasir-quick-btn.active { border-color: rgba(255, 255, 255, 0.18); background: linear-gradient(135deg, #3c2b20 0%, #1a110d 100%); color: #ffd7a3; box-shadow: 0 0 0 3px rgba(244, 178, 101, 0.18), 0 0 0 4px rgba(244, 178, 101, 0.45), 0 12px 24px -14px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.14); }.kasir-quick-btn.active:hover { background: linear-gradient(135deg, #4b3729 0%, #241812 100%); }
-
-.kasir-quick-icon {
-  display: grid;
-  place-items: center;
-}
-
-.kasir-quick-icon svg {
-  display: block;
-}.kasir-quick-tip { position: absolute; top: calc(100% + 8px); right: 0; padding: 5px 10px; border-radius: 999px; background: rgba(16, 11, 9, 0.9); color: #ffead0; border: 1px solid rgba(255, 255, 255, 0.16); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); font-size: 0.68rem; font-weight: 700; letter-spacing: 0.01em; white-space: nowrap; opacity: 0; transform: translateY(-4px); pointer-events: none; transition: opacity 0.16s var(--ease-out), transform 0.16s var(--ease-out); z-index: 20; box-shadow: 0 16px 32px -16px rgba(0, 0, 0, 0.7); }
-
-.kasir-quick-btn:hover .kasir-quick-tip,
-.kasir-quick-btn:focus-visible .kasir-quick-tip {
-  opacity: 1;
-  transform: translateY(0);
+  .dash-tabs-inline {
+    display: block;
+    width: 100%;
+  }
 }
 
 .panel {
@@ -3772,14 +3752,6 @@ function userInitials(value) {
   }
   .head-actions .btn {
     flex: 1;
-  }
-  .dash-tabs-row {
-    gap: 8px;
-  }
-  .kasir-quick-btn {
-    width: 44px;
-    height: 44px;
-    border-radius: 14px;
   }
 }/* Metode Pembayaran */
 .pay-cash { --pay-bg: rgba(52, 211, 153, 0.18); --pay-fg: #8ef0c8; }.pay-qris { --pay-bg: rgba(167, 139, 250, 0.22); --pay-fg: #dccdff; }.pay-transfer { --pay-bg: rgba(96, 165, 250, 0.2); --pay-fg: #bcd9ff; }.pay-card { --pay-bg: rgba(251, 146, 60, 0.2); --pay-fg: #ffd2a3; }.pay-ewallet { --pay-bg: rgba(244, 114, 182, 0.2); --pay-fg: #ffc4de; }.pay-other { --pay-bg: rgba(255, 255, 255, 0.1); --pay-fg: #e5ddd2; }.meta-chip-pay { gap: 5px; background: rgba(208, 188, 255, 0.15); color: #e0ceff; border-color: rgba(208, 188, 255, 0.32); }

@@ -41,7 +41,7 @@ function goHome() {
 <template>
   <header class="app-navbar">
     <div class="container app-nav-inner water-surface">
-      <WaterDrops :count="13" :seed="3" />
+      <WaterDrops :count="8" :seed="3" />
       <button class="brand" @click="goHome">
         <span class="brand-icon">
           <ToyArt type="blocks" :size="26" />
