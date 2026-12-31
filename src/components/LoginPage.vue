@@ -1,0 +1,846 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { useStore } from '../composables/useStore.js'
+import ToyArt from './ToyArt.vue'
+
+const { login, navigate, openLogin, loginIntent, getLoginIntentMeta } = useStore()
+const loginMeta = computed(() => getLoginIntentMeta(loginIntent.value))
+const isCustomerLogin = computed(() => loginIntent.value === 'user')
+const isStaffTheme = computed(() => ['staff', 'admin', 'operator'].includes(loginIntent.value))
+
+const username = ref('')
+const password = ref('')
+const showPassword = ref(false)
+const errorMessage = ref('')
+
+const backgroundToys = [
+  { key: 'rocket', type: 'rocket', top: '5%', size: 54, duration: '20s', delay: '-4s', opacity: 0.24 },
+  { key: 'bear', type: 'bear', top: '18%', size: 54, duration: '28s', delay: '-10s', opacity: 0.22, reverse: true },
+  { key: 'blocks', type: 'blocks', top: '32%', size: 46, duration: '24s', delay: '-18s', opacity: 0.2 },
+  { key: 'robot', type: 'robot', top: '46%', size: 52, duration: '30s', delay: '-6s', opacity: 0.2, reverse: true },
+  { key: 'train', type: 'train', top: '60%', size: 60, duration: '22s', delay: '-12s', opacity: 0.23 },
+  { key: 'kitchen', type: 'kitchen', top: '74%', size: 48, duration: '26s', delay: '-20s', opacity: 0.21, reverse: true },
+  { key: 'dino', type: 'dino', top: '86%', size: 54, duration: '32s', delay: '-8s', opacity: 0.22 },
+  { key: 'puzzle', type: 'puzzle', top: '12%', size: 44, duration: '34s', delay: '-24s', opacity: 0.18, reverse: true },
+  { key: 'dollhouse', type: 'dollhouse', top: '8%', size: 52, duration: '30s', delay: '-14s', opacity: 0.2 },
+  { key: 'train', type: 'train', top: '38%', size: 52, duration: '28s', delay: '-2s', opacity: 0.18, reverse: true },
+  { key: 'rccar', type: 'rccar', top: '54%', size: 48, duration: '18s', delay: '-3s', opacity: 0.22 },
+  { key: 'boardgame', type: 'boardgame', top: '70%', size: 46, duration: '36s', delay: '-30s', opacity: 0.18 },
+]
+
+const poppingToys = ref([])
+const cursorX = ref(0)
+const cursorY = ref(0)
+const sparks = ref([])
+let sparkId = 0
+
+function popToy(key) {
+  if (poppingToys.value.includes(key)) return
+  poppingToys.value = [...poppingToys.value, key]
+  setTimeout(() => {
+    poppingToys.value = poppingToys.value.filter((item) => item !== key)
+  }, 520)
+}
+
+function handleMouseMove(event) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  cursorX.value = event.clientX - rect.left
+  cursorY.value = event.clientY - rect.top
+}
+
+function spawnSparks(event) {
+  const rect = event.currentTarget.getBoundingClientRect()
+  const x = event.clientX - rect.left
+  const y = event.clientY - rect.top
+  const colors = isStaffTheme.value
+    ? ['#7C3AED', '#A855F7', '#F97316', '#FB923C', '#C084FC', '#FDBA74']
+    : ['#B86B55', '#C4975A', '#5A7D6C', '#526A7E', '#9E6E7B', '#D4AA6E']
+  const batch = Array.from({ length: 9 }, (_, index) => {
+    const angle = (Math.PI * 2 * index) / 9 + Math.random() * 0.25
+    const distance = 24 + Math.random() * 42
+    const id = ++sparkId
+    return {
+      id,
+      x,
+      y,
+      dx: `${Math.cos(angle) * distance}px`,
+      dy: `${Math.sin(angle) * distance}px`,
+      color: colors[index % colors.length],
+    }
+  })
+  const ids = new Set(batch.map((spark) => spark.id))
+  sparks.value = [...sparks.value, ...batch].slice(-72)
+  setTimeout(() => {
+    sparks.value = sparks.value.filter((spark) => !ids.has(spark.id))
+  }, 760)
+}
+
+function handleLogin() {
+  errorMessage.value = ''
+  if (!username.value.trim() || !password.value) {
+    errorMessage.value = 'Username dan password wajib diisi.'
+    return
+  }
+  const result = login({
+    username: username.value,
+    password: password.value,
+    role: loginMeta.value.role,
+  })
+  if (!result.ok) {
+    errorMessage.value = result.message
+  }
+}
+</script>
+
+<template>
+  <div
+    class="login-page"
+    :class="{ 'theme-admin': isStaffTheme }"
+    :style="{ '--mouse-x': cursorX + 'px', '--mouse-y': cursorY + 'px' }"
+    @mousemove="handleMouseMove"
+    @click="spawnSparks"
+  >
+    <div class="toy-playground">
+      <button
+        v-for="toy in backgroundToys"
+        :key="toy.key"
+        type="button"
+        class="bg-toy"
+        :class="[toy.key, { 'toy-reverse': toy.reverse, 'is-popping': poppingToys.includes(toy.key) }]"
+        :style="{
+          '--toy-top': toy.top,
+          '--toy-size': toy.size + 'px',
+          '--toy-duration': toy.duration,
+          '--toy-delay': toy.delay,
+          '--toy-opacity': toy.opacity,
+        }"
+        :aria-label="'Mainkan ' + toy.type"
+        @click="popToy(toy.key)"
+      >
+        <ToyArt :type="toy.type" :size="toy.size" />
+      </button>
+      <span
+        v-for="spark in sparks"
+        :key="spark.id"
+        class="click-spark"
+        :style="{
+          left: spark.x + 'px',
+          top: spark.y + 'px',
+          '--dx': spark.dx,
+          '--dy': spark.dy,
+          background: spark.color,
+        }"
+      />
+    </div>
+    <div class="login-grid-bg" />
+    <span
+      class="cursor-glow"
+      :style="{ left: cursorX + 'px', top: cursorY + 'px' }"
+      aria-hidden="true"
+    />
+    <div class="login-ambient login-ambient-1" />
+    <div class="login-ambient login-ambient-2" />
+
+    <main class="container login-wrap">
+      <section class="card login-card">
+        <button type="button" class="back-home" @click="navigate('landing-1')">
+          <span aria-hidden="true">&larr;</span>
+          Kembali ke Beranda
+        </button>
+
+        <div class="login-header">
+          <div class="brand-mark">
+            <ToyArt type="rocket" :size="42" />
+          </div>
+          <span class="brand-eyebrow">CeriaToys Portal</span>
+          <span class="login-mode-pill" :class="`mode-${loginIntent}`">{{ loginMeta.label }}</span>
+          <h1>{{ loginMeta.title }}</h1>
+          <p class="muted">{{ loginMeta.description }}</p>
+        </div>
+
+        <form class="login-form" @submit.prevent="handleLogin">
+          <div class="field">
+            <label for="login-username">Username</label>
+            <div class="input-icon-wrap">
+              <svg class="field-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
+                <circle cx="12" cy="7" r="4" />
+              </svg>
+              <input
+                id="login-username"
+                v-model="username"
+                type="text"
+                class="input with-icon"
+                placeholder="Masukkan username"
+                autocomplete="username"
+              />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="login-password">Password</label>
+            <div class="input-icon-wrap">
+              <svg class="field-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <input
+                id="login-password"
+                v-model="password"
+                :type="showPassword ? 'text' : 'password'"
+                class="input with-icon with-toggle"
+                placeholder="Masukkan password"
+                autocomplete="current-password"
+              />
+              <button
+                type="button"
+                class="toggle-pw"
+                :aria-label="showPassword ? 'Sembunyikan password' : 'Lihat password'"
+                @click="showPassword = !showPassword"
+              >
+                <svg v-if="!showPassword" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg v-else width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <div v-if="errorMessage" class="login-error" role="alert">
+            {{ errorMessage }}
+          </div>
+
+          <button type="submit" class="btn btn-primary btn-lg login-submit">
+            <span>Masuk Sekarang</span>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        </form>
+
+        <div v-if="isCustomerLogin" class="auth-switch">
+          <span>Belum punya akun?</span>
+          <button type="button" class="register-link" @click="navigate('register')">
+            Buat Akun
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="5" y1="12" x2="19" y2="12" />
+              <polyline points="12 5 19 12 12 19" />
+            </svg>
+          </button>
+        </div>
+        <div v-else class="staff-note">
+          <span>Ini halaman khusus {{ loginMeta.label.toLowerCase() }}.</span>
+          <button type="button" class="register-link" @click="openLogin('user')">Masuk sebagai Pelanggan</button>
+        </div>
+
+      </section>
+    </main>
+  </div>
+</template>
+
+<style scoped>
+.login-page {
+  position: relative;
+  overflow: hidden;
+  min-height: 100vh;
+  padding: 40px 0;
+  display: flex;
+  align-items: center;
+  background:
+    radial-gradient(ellipse 560px 360px at 10% 8%, rgba(244, 168, 96, 0.2), transparent 60%),
+    radial-gradient(ellipse 520px 340px at 88% 92%, rgba(190, 96, 50, 0.2), transparent 60%),
+    radial-gradient(ellipse 430px 280px at 82% 12%, rgba(255, 214, 160, 0.12), transparent 58%),
+    radial-gradient(ellipse 430px 300px at 18% 88%, rgba(150, 140, 60, 0.12), transparent 58%),
+    transparent;
+}
+
+.toy-playground {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.bg-toy {
+  position: absolute;
+  top: var(--toy-top);
+  left: 0;
+  width: var(--toy-size);
+  height: var(--toy-size);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  pointer-events: auto;
+  cursor: pointer;
+  opacity: var(--toy-opacity);
+  filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.4));
+  animation-name: toyRun;
+  animation-duration: var(--toy-duration);
+  animation-delay: var(--toy-delay);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  transition:
+    opacity 0.22s var(--ease-out),
+    filter 0.22s var(--ease-out);
+}
+
+.bg-toy :deep(.toy-art) {
+  transition: transform 0.22s var(--ease-out);
+}
+
+.bg-toy:hover,
+.bg-toy:focus-visible {
+  opacity: 0.4;
+  filter: drop-shadow(0 16px 30px rgba(0, 0, 0, 0.5));
+  animation-play-state: paused;
+}
+
+.bg-toy:hover :deep(.toy-art),
+.bg-toy:focus-visible :deep(.toy-art) {
+  transform: scale(1.14);
+}
+
+.bg-toy.is-popping :deep(.toy-art) {
+  animation: toyClickPop 0.52s var(--ease-out);
+}
+
+.toy-reverse {
+  animation-direction: reverse;
+}
+
+.cursor-glow {
+  position: absolute;
+  left: var(--mouse-x, 50%);
+  top: var(--mouse-y, 50%);
+  width: 340px;
+  height: 340px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 186, 112, 0.16) 0%, rgba(240, 140, 70, 0.08) 42%, transparent 70%);
+  pointer-events: none;
+  z-index: 1;
+  transition: left 0.08s linear, top 0.08s linear;
+}
+
+.click-spark {
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+  animation: clickSpark 0.76s var(--ease-out) forwards;
+  box-shadow: 0 0 12px currentColor;
+}
+
+.login-grid-bg {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 244, 230, 0.11) 1px, transparent 1px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse at center, black 35%, transparent 82%);
+  -webkit-mask-image: radial-gradient(ellipse at center, black 35%, transparent 82%);
+  pointer-events: none;
+}
+
+.login-ambient {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  filter: blur(80px);
+}
+
+.login-ambient-1 {
+  width: 360px;
+  height: 360px;
+  top: -120px;
+  left: -80px;
+  background: rgba(244, 160, 84, 0.34);
+}
+
+.login-ambient-2 {
+  width: 340px;
+  height: 340px;
+  right: -90px;
+  bottom: -110px;
+  background: rgba(214, 110, 60, 0.3);
+}
+
+.login-wrap {
+  position: relative;
+  z-index: 2;
+  max-width: 520px;
+}
+
+.login-card {
+  padding: 36px 40px 30px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  border-radius: 34px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 50px 110px -36px rgba(0, 0, 0, 0.8),
+    0 20px 44px -20px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+  background: linear-gradient(
+    150deg,
+    rgba(78, 56, 40, 0.6) 0%,
+    rgba(36, 26, 20, 0.74) 46%,
+    rgba(16, 11, 9, 0.86) 100%
+  );
+  -webkit-backdrop-filter: blur(40px) saturate(175%);
+  backdrop-filter: blur(40px) saturate(175%);
+  animation: loginIn 0.45s var(--ease-out);
+}
+
+.back-home {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-soft);
+  border-radius: var(--radius-pill);
+  padding: 6px 14px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  transition:
+    transform 0.18s var(--ease-out),
+    background 0.18s var(--ease-out),
+    border-color 0.18s var(--ease-out),
+    color 0.18s var(--ease-out);
+}
+
+.back-home:hover {
+  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.42);
+  color: #fff;
+}
+
+.login-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 9px;
+}
+
+.brand-mark {
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 30% 24%, rgba(255, 228, 190, 0.36), rgba(255, 255, 255, 0.07) 62%);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 14px 28px -14px rgba(0, 0, 0, 0.7);
+  margin-bottom: 4px;
+}
+
+.brand-mark :deep(.toy-art) {
+  filter: drop-shadow(0 8px 12px rgba(0, 0, 0, 0.4));
+}
+
+.brand-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+
+.login-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: var(--ink-soft);
+}
+
+.login-mode-pill.mode-admin {
+  background: rgba(126, 168, 255, 0.16);
+  border-color: rgba(146, 184, 255, 0.36);
+  color: #cbdcff;
+}
+
+.login-mode-pill.mode-operator {
+  background: rgba(255, 196, 130, 0.16);
+  border-color: rgba(255, 196, 130, 0.38);
+  color: #ffe0b8;
+}
+
+.staff-note {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-size: 0.84rem;
+  text-align: center;
+}
+
+/* Tema admin/internal: gradasi ungu-oranye di atas ambience gelap */
+.login-page.theme-admin {
+  background:
+    radial-gradient(ellipse 560px 360px at 10% 8%, rgba(140, 92, 250, 0.32), transparent 60%),
+    radial-gradient(ellipse 520px 340px at 88% 92%, rgba(249, 128, 44, 0.32), transparent 60%),
+    radial-gradient(ellipse 430px 280px at 82% 12%, rgba(168, 96, 247, 0.2), transparent 58%),
+    radial-gradient(ellipse 430px 300px at 18% 88%, rgba(251, 146, 60, 0.2), transparent 58%),
+    transparent;
+}
+
+.login-page.theme-admin .login-grid-bg {
+  background-image: radial-gradient(rgba(226, 214, 255, 0.11) 1px, transparent 1px);
+}
+
+.login-page.theme-admin .cursor-glow {
+  background: radial-gradient(circle, rgba(150, 110, 250, 0.2) 0%, rgba(249, 130, 60, 0.14) 42%, transparent 70%);
+}
+
+.login-page.theme-admin .login-ambient-1 {
+  background: rgba(140, 84, 246, 0.34);
+}
+
+.login-page.theme-admin .login-ambient-2 {
+  background: rgba(249, 130, 56, 0.32);
+}
+
+.login-page.theme-admin .brand-mark {
+  background: radial-gradient(circle at 30% 24%, rgba(214, 196, 255, 0.32), rgba(255, 190, 130, 0.14) 62%);
+  border-color: rgba(206, 186, 255, 0.32);
+}
+
+.login-page.theme-admin .brand-eyebrow {
+  color: #d8c8ff;
+}
+
+.login-page.theme-admin .login-card {
+  border-color: rgba(206, 186, 255, 0.24);
+  background: linear-gradient(
+    150deg,
+    rgba(64, 46, 88, 0.58) 0%,
+    rgba(32, 22, 34, 0.78) 46%,
+    rgba(14, 10, 12, 0.88) 100%
+  );
+  box-shadow:
+    0 50px 110px -36px rgba(0, 0, 0, 0.82),
+    0 0 80px -30px rgba(140, 92, 250, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.login-page.theme-admin .input:focus {
+  border-color: rgba(206, 186, 255, 0.62);
+  box-shadow: 0 0 0 4px rgba(140, 92, 250, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.login-page.theme-admin .back-home:hover {
+  border-color: rgba(206, 186, 255, 0.55);
+  color: #efe6ff;
+}
+
+.login-page.theme-admin .login-submit {
+  background: linear-gradient(180deg, #ffffff 0%, #f5ecdf 58%, #e7d8c5 100%);
+  color: #24170d;
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 16px 32px -14px rgba(0, 0, 0, 0.72),
+    0 0 36px -10px rgba(160, 110, 255, 0.55),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(122, 86, 46, 0.28);
+}
+
+.login-page.theme-admin .login-submit:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #faf3ea 56%, #efe2d1 100%);
+  box-shadow:
+    0 20px 40px -14px rgba(0, 0, 0, 0.76),
+    0 0 44px -8px rgba(249, 146, 70, 0.55),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(122, 86, 46, 0.28);
+}
+
+.login-page.theme-admin .register-link {
+  background: rgba(160, 120, 250, 0.2);
+  color: #e6d9ff;
+}
+
+.login-page.theme-admin .register-link:hover {
+  background: rgba(249, 146, 70, 0.2);
+  color: #ffe0c2;
+}
+
+.login-mode-pill.mode-staff {
+  background: linear-gradient(135deg, rgba(150, 104, 250, 0.24), rgba(249, 140, 62, 0.22));
+  border-color: rgba(214, 190, 255, 0.36);
+  color: #ece2ff;
+}
+
+.login-header h1 {
+  font-size: 1.85rem;
+  line-height: 1.15;
+}
+
+.muted {
+  color: var(--ink-muted);
+  font-size: 0.88rem;
+  line-height: 1.55;
+  max-width: 330px;
+}
+
+.login-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.field label {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.input-icon-wrap {
+  position: relative;
+}
+
+.field-icon {
+  position: absolute;
+  left: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--ink-muted);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.input.with-icon {
+  padding-left: 44px;
+}
+
+.input.with-toggle {
+  padding-right: 50px;
+}
+
+.input {
+  width: 100%;
+  padding: 13px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.17);
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.11) 0%, rgba(255, 255, 255, 0.05) 100%);
+  color: var(--ink);
+  font-size: 0.9rem;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -10px 18px rgba(0, 0, 0, 0.18);
+  -webkit-backdrop-filter: blur(14px) saturate(150%);
+  backdrop-filter: blur(14px) saturate(150%);
+  transition:
+    border-color 0.2s var(--ease-out),
+    box-shadow 0.2s var(--ease-out),
+    background 0.2s var(--ease-out);
+}
+
+.input::placeholder {
+  color: rgba(246, 233, 218, 0.42);
+}
+
+.input:focus {
+  outline: none;
+  border-color: rgba(255, 255, 255, 0.48);
+  background: rgba(255, 255, 255, 0.08);
+  box-shadow:
+    0 0 0 4px rgba(244, 178, 101, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.toggle-pw {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ink-muted);
+  display: grid;
+  place-items: center;
+  transition: background 0.16s ease, color 0.16s ease;
+}
+
+.toggle-pw:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--ink);
+}
+
+.login-error {
+  background: rgba(248, 113, 113, 0.14);
+  border: 1px solid rgba(248, 113, 113, 0.34);
+  color: #ffc0b8;
+  padding: 11px 16px;
+  border-radius: 16px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.login-submit {
+  width: 100%;
+  margin-top: 4px;
+  background: linear-gradient(180deg, #ffffff 0%, #f5ecdf 58%, #e7d8c5 100%);
+  color: #24170d;
+  border-color: rgba(255, 255, 255, 0.85);
+  box-shadow:
+    0 16px 32px -14px rgba(0, 0, 0, 0.72),
+    0 4px 12px -6px rgba(0, 0, 0, 0.36),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(122, 86, 46, 0.28);
+}
+
+.login-submit:hover:not(:disabled) {
+  background: linear-gradient(180deg, #ffffff 0%, #faf3ea 56%, #efe2d1 100%);
+  box-shadow:
+    0 22px 42px -14px rgba(0, 0, 0, 0.76),
+    0 0 0 4px rgba(255, 255, 255, 0.1),
+    inset 0 1px 0 #ffffff,
+    inset 0 -1px 0 rgba(122, 86, 46, 0.28);
+}
+
+.auth-switch {
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  color: var(--ink-muted);
+  font-size: 0.86rem;
+}
+
+.register-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid rgba(255, 214, 160, 0.24);
+  border-radius: var(--radius-pill);
+  padding: 8px 16px;
+  background: rgba(244, 178, 101, 0.16);
+  color: #ffe0b8;
+  font-size: 0.84rem;
+  font-weight: 800;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition:
+    transform 0.18s var(--ease-out),
+    background 0.18s var(--ease-out),
+    color 0.18s var(--ease-out);
+}
+
+.register-link:hover {
+  transform: translateY(-1px);
+  background: rgba(244, 178, 101, 0.26);
+  color: #fff3e0;
+}
+
+@keyframes clickSpark {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--dx, 0px)), calc(-50% + var(--dy, 0px))) scale(0.2);
+  }
+}
+
+@keyframes toyRun {
+  from {
+    transform: translateX(-14vw);
+  }
+  to {
+    transform: translateX(114vw);
+  }
+}
+
+@keyframes toyClickPop {
+  0% {
+    transform: scale(1) rotate(0deg);
+  }
+  35% {
+    transform: scale(1.22) rotate(-8deg);
+  }
+  70% {
+    transform: scale(0.96) rotate(5deg);
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes loginIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 520px) {
+  .login-page {
+    padding: 24px 0;
+  }
+
+  .login-card {
+    padding: 28px 22px 24px;
+    gap: 19px;
+  }
+
+  .login-header h1 {
+    font-size: 1.6rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .login-card,
+  .bg-toy,
+  .bg-toy :deep(.toy-art) {
+    animation: none;
+  }
+
+  .bg-toy.is-popping :deep(.toy-art) {
+    animation: none;
+  }
+}
+</style>
